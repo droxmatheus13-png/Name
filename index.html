@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Five Night's at's History's</title>
+    <style>
+        :root { --green: #00ff41; --red: #ff0000; --blue: #00d4ff; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: white; touch-action: none; }
+        
+        /* TELAS */
+        #menu-inicial { position: fixed; width: 100%; height: 100%; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; }
+        #jumpscare { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 10000; display: none; align-items: center; justify-content: center; }
+        #jumpscare img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* HUD E CONTROLES (ESCONDIDOS NO INÍCIO) */
+        #game-ui { display: none; }
+        #hud { position: fixed; top: 10px; left: 10px; z-index: 100; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #333; }
+        
+        #tablet-interface { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #050505; z-index: 2000; display: none; border: 10px solid #222; }
+        #mapa { position: relative; width: 250px; height: 200px; margin: 20px auto; border: 2px solid var(--green); }
+        
+        .marker { position: absolute; width: 15px; height: 15px; border: 1px solid white; z-index: 10; }
+        
+        .ui-controls { position: fixed; bottom: 20px; width: 100%; display: flex; justify-content: center; gap: 10px; z-index: 500; }
+        .btn { padding: 15px; background: #111; color: white; border: 2px solid #fff; font-weight: bold; cursor: pointer; }
+
+        /* VÍRUS */
+        #virus-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,0,0,0.3); z-index: 5000; display: none; flex-direction: column; align-items: center; justify-content: center; border: 15px solid red; }
+    </style>
+</head>
+<body>
+
+<div id="menu-inicial">
+    <h1 style="color:var(--red); font-size: 2.5rem;">Five Night's at's History's</h1>
+    <button class="btn" onclick="iniciarJogo()" style="font-size: 1.5rem;">INICIAR TURNO</button>
+</div>
+
+<div id="jumpscare">
+    <img id="js-img" src="" alt="Jumpscare">
+</div>
+
+<div id="game-ui">
+    <div id="virus-screen">
+        <h1 style="color:white;">VÍRUS BALONBOY: COMPUTADOR INVADIDO</h1>
+        <button class="btn" onclick="limparVirus()">REINICIAR SISTEMA</button>
+    </div>
+
+    <div id="hud">
+        ENERGIA: <div style="width:100px; height:10px; border:1px solid #fff;"><div id="e-bar" style="background:var(--green); width:100%; height:100%;"></div></div>
+        <div id="relogio" style="color:var(--red); font-weight:bold; margin-top:5px;">12:00 AM</div>
+    </div>
+
+    <div id="tablet-interface">
+        <h3 style="text-align:center; color:var(--green);">MAPA DE CÂMERAS</h3>
+        <div id="mapa">
+            <div id="m-bonz" class="marker" style="background:red; top:10px; left:120px; display:none;"></div>
+            <div id="m-nosey" class="marker" style="background:blue; top:10px; left:50px; display:none;"></div>
+            <p style="color:var(--green); position:absolute; bottom:5px; width:100%; text-align:center; font-size:10px;">CAM 1-7 ATIVAS</p>
+        </div>
+        <button class="btn" style="display:block; margin: 0 auto;" onclick="toggleTablet()">FECHAR TABLET</button>
+    </div>
+
+    <div class="ui-controls">
+        <button class="btn" onclick="togglePorta()">PORTA</button>
+        <button id="btn-teto" class="btn" onmousedown="olharTeto(true)" onmouseup="olharTeto(false)" ontouchstart="olharTeto(true)" ontouchend="olharTeto(false)">OLHAR TETO</button>
+        <button class="btn" onclick="toggleTablet()">TABLET</button>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+    let scene, camera, renderer, porta, luz, bulbo;
+    let energia = 100, emJogo = false, portaAberta = true, tabletAberto = false, virusAtivo = false;
+    let tempo = 0, bonzPos = 1, noseyPos = 1;
+
+    function iniciarJogo() {
+        document.getElementById('menu-inicial').style.display = 'none';
+        document.getElementById('game-ui').style.display = 'block';
+        init3D();
+        emJogo = true;
+        mainLoop();
+    }
+
+    function init3D() {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        renderer = new THREE.WebGLRenderer({antialias: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // MESA E CENÁRIO
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:0x050505}));
+        floor.rotation.x = -Math.PI/2; scene.add(floor);
+
+        const mesa = new THREE.Mesh(new THREE.BoxGeometry(4,0.8,2), new THREE.MeshStandardMaterial({color:0x2a1a0a}));
+        mesa.position.set(0, 0.4, -2); scene.add(mesa);
+
+        // LÂMPADA E DUTO
+        bulbo = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshStandardMaterial({emissive:0xffff00}));
+        bulbo.position.set(0, 5, -1); scene.add(bulbo);
+        
+        const duto = new THREE.Mesh(new THREE.BoxGeometry(3,1,10), new THREE.MeshStandardMaterial({color:0x222}));
+        duto.position.set(0, 5.5, -2); scene.add(duto);
+
+        luz = new THREE.PointLight(0xffffff, 1, 15);
+        luz.position.set(0, 4.8, -1); scene.add(luz);
+
+        porta = new THREE.Mesh(new THREE.BoxGeometry(4,6,0.2), new THREE.MeshStandardMaterial({color:0x333}));
+        porta.position.set(0, 3, -5.5); scene.add(porta);
+
+        camera.position.set(0, 2, 1);
+        render();
+    }
+
+    function olharTeto(subir) {
+        if(subir) camera.rotation.x = 0.8; // Olha para cima (duto/lâmpada)
+        else camera.rotation.x = 0; // Volta para frente (mesa/porta)
+    }
+
+    function mainLoop() {
+        setInterval(() => {
+            if(!emJogo) return;
+            tempo++;
+            document.getElementById('relogio').innerText = Math.floor(tempo/10) + ":00 AM";
+
+            // ENERGIA
+            energia -= (portaAberta ? 0.1 : 0.7) + (tabletAberto ? 0.3 : 0);
+            document.getElementById('e-bar').style.width = energia + "%";
+            if(energia <= 0) gameEnd("SEM ENERGIA", false);
+
+            // VÍRUS BALONBOY
+            if(!virusAtivo && Math.random() > 0.97) {
+                virusAtivo = true;
+                document.getElementById('virus-screen').style.display = 'flex';
+            }
+
+            // MOVIMENTO LENTO (QUADRADOS NO MAPA)
+            let speed = virusAtivo ? 3 : 1;
+            if(Math.random() > (0.9 / speed)) {
+                bonzPos++;
+                if(bonzPos > 7 && portaAberta) gameEnd("BONZ", true);
+                else if(bonzPos > 7 && !portaAberta) bonzPos = 1;
+            }
+
+            if(Math.random() > (0.95 / speed)) {
+                noseyPos++;
+                if(noseyPos > 7) {
+                    if(camera.rotation.x < 0.5) gameEnd("NOSEY", true);
+                    else noseyPos = 1;
+                }
+            }
+
+            atualizarMapa();
+            if(tempo >= 60) gameEnd("VITÓRIA", false);
+        }, 1000);
+    }
+
+    function atualizarMapa() {
+        const b = document.getElementById('m-bonz');
+        const n = document.getElementById('m-nosey');
+        b.style.display = tabletAberto ? 'block' : 'none';
+        n.style.display = tabletAberto ? 'block' : 'none';
+        b.style.left = (bonzPos * 30) + "px";
+        n.style.left = (noseyPos * 30) + "px";
+    }
+
+    function gameEnd(quem, isJumpscare) {
+        emJogo = false;
+        if(isJumpscare) {
+            const js = document.getElementById('jumpscare');
+            const img = document.getElementById('js-img');
+            img.src = quem === "BONZ" ? "https://media.giphy.com/media/l0HlxA19U2Lw0u0uI/giphy.gif" : "https://media.giphy.com/media/l0HlJz5fA8uM2gGkI/giphy.gif";
+            js.style.display = 'flex';
+        } else {
+            alert(quem);
+        }
+        setTimeout(() => location.reload(), 3000);
+    }
+
+    function toggleTablet() { if(!virusAtivo) { tabletAberto = !tabletAberto; document.getElementById('tablet-interface').style.display = tabletAberto ? 'block' : 'none'; } }
+    function togglePorta() { portaAberta = !portaAberta; porta.position.y = portaAberta ? 3 : -0.5; }
+    function limparVirus() { virusAtivo = false; document.getElementById('virus-screen').style.display = 'none'; }
+    function render() { requestAnimationFrame(render); renderer.render(scene, camera); }
+</script>
+</body>
+</html>
